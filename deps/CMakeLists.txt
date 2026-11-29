@@ -20,7 +20,7 @@
 # therefore, unfortunatelly, the installation cannot be copied/moved elsewhere without re-installing wxWidgets.
 #
 
-cmake_minimum_required(VERSION 3.2)
+cmake_minimum_required(VERSION 3.13)
 if (APPLE)
     # Require macOS 12.0+ (Monterey) as minimum version
     # All deps must use the same deployment target for consistent behavior
@@ -139,6 +139,11 @@ function(Snapmaker_Orca_add_cmake_project projectname)
         set(_build_j "/m")
     endif ()
 
+    set(_cmake_policy_min_arg "")
+    if (CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
+        set(_cmake_policy_min_arg -DCMAKE_POLICY_VERSION_MINIMUM:STRING=3.5)
+    endif ()
+
 if (NOT IS_CROSS_COMPILE OR NOT APPLE)
     ExternalProject_Add(
         dep_${projectname}
@@ -155,6 +160,7 @@ if (NOT IS_CROSS_COMPILE OR NOT APPLE)
             -DCMAKE_CXX_COMPILER:STRING=${CMAKE_CXX_COMPILER}
             -DCMAKE_TOOLCHAIN_FILE:STRING=${CMAKE_TOOLCHAIN_FILE}
             -DBUILD_SHARED_LIBS:BOOL=OFF
+            ${_cmake_policy_min_arg}
             ${_cmake_osx_arch}
             "${_configs_line}"
             ${DEP_CMAKE_OPTS}

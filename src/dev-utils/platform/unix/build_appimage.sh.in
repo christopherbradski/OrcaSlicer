@@ -6,7 +6,14 @@ REPO_ROOT="$(cd -- "${SCRIPT_DIR}/.." && pwd)"
 
 APP_IMAGE="@SLIC3R_APP_KEY@_Linux_V@SoftFever_VERSION@.AppImage"
 
-wget ${APPIMAGETOOLURL} -O ../appimagetool.AppImage
+if command -v wget >/dev/null 2>&1; then
+    wget ${APPIMAGETOOLURL} -O ../appimagetool.AppImage
+elif command -v curl >/dev/null 2>&1; then
+    curl -fSL ${APPIMAGETOOLURL} -o ../appimagetool.AppImage
+else
+    echo "Error: neither wget nor curl is installed to download appimagetool." >&2
+    exit 1
+fi
 chmod +x ../appimagetool.AppImage
 
 if [ -f /.dockerenv ]; then
@@ -50,10 +57,10 @@ export ARCH=$(uname -m)
 OUT="${APP_IMAGE}"
 rm -f "${OUT}"
 
-if [ -f /.dockerenv ]; then
-    ../appimagetool.AppImage --appimage-extract-and-run . "${OUT}" $([ -n "${container}" ] && echo '--appimage-extract-and-run')
-else
-    ../appimagetool.AppImage . "${OUT}" $([ -n "${container}" ] && echo '--appimage-extract-and-run')
+APPIMAGETOOL_ARGS=()
+if [ -f /.dockerenv ] || [ -n "${container:-}" ]; then
+    APPIMAGETOOL_ARGS+=(--appimage-extract-and-run)
 fi
+../appimagetool.AppImage "${APPIMAGETOOL_ARGS[@]}" . "${OUT}"
 
 chmod +x "${OUT}"

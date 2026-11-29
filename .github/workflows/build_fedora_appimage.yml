@@ -1,0 +1,102 @@
+name: Build Fedora AppImage
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      fedora-version:
+        description: 'Fedora container tag (e.g. 45)'
+        type: string
+        default: '45'
+      force-rebuild-deps:
+        description: 'Bypass cached dependencies and rebuild deps/'
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build_fedora_appimage:
+    name: Fedora ${{ inputs.fedora-version || '45' }} AppImage
+    runs-on: ubuntu-24.04
+    env:
+      FEDORA_VERSION: ${{ inputs.fedora-version || '45' }}
+    steps:
+      - name: Free disk space on runner
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Extract version
+        shell: bash
+        run: |
+          ver_pure=$(grep 'set(Snapmaker_VERSION' version.inc | cut -d '"' -f2)
+          echo "VER=${ver_pure}" >> "$GITHUB_ENV"
+
+      - name: Restore cached Fedora dependencies
+        id: cache-deps
+        if: ${{ !inputs.force-rebuild-deps }}
+        uses: actions/cache@v4
+        with:
+          path: deps/build/destdir
+          key: fedora-${{ env.FEDORA_VERSION }}-deps-${{ hashFiles('deps/CMakeLists.txt', 'deps/*.cmake', 'deps/*/*.cmake', 'deps/*/*.patch', 'build_linux.sh', 'scripts/linux.d/fedora') }}
+
+      - name: Build Snapmaker Orca AppImage in Fedora ${{ env.FEDORA_VERSION }} container
+        shell: bash
+        env:
+          DEPS_CACHED: ${{ steps.cache-deps.outputs.cache-hit == 'true' }}
+        run: |
+          docker run --rm \
+            -e ORCA_REQUIRE_APPIMAGE=1 \
+            -e DEPS_CACHED="${DEPS_CACHED}" \
+            -e FEDORA_VERSION="${FEDORA_VERSION}" \
+            -e VER="${VER}" \
+            -v "${GITHUB_WORKSPACE}:/work" \
+            -w /work \
+            "registry.fedoraproject.org/fedora:${FEDORA_VERSION}" \
+            bash -euo pipefail -c '
+              dnf install -y \
+                appstream \
+                binutils \
+                bzip2 \
+                diffutils \
+                findutils \
+                gawk \
+                git \
+                gzip \
+                patch \
+                pkgconf-pkg-config \
+                procps-ng \
+                python3 \
+                tar \
+                unzip \
+                which \
+                xz
+              git config --global --add safe.directory "*"
+              ./build_linux.sh -u
+              if [[ "${DEPS_CACHED}" != "true" ]]; then
+                ./build_linux.sh -dr
+                rm -rf deps/build/dep_*-prefix deps/DL_CACHE
+              fi
+              ./build_linux.sh -isr
+              bash ./scripts/check_appimage_libs.sh build/package build/package/bin/snapmaker-orca
+              mv -f "build/Snapmaker_Orca_Linux_V${VER}.AppImage" "build/Snapmaker_Orca_Linux_Fedora${FEDORA_VERSION}_V${VER}.AppImage"
+              chmod 755 "build/Snapmaker_Orca_Linux_Fedora${FEDORA_VERSION}_V${VER}.AppImage"
+            '
+          sudo chown -R "$(id -u):$(id -g)" deps/build/destdir build
+
+      - name: Upload Fedora AppImage artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Snapmaker_Orca_Linux_Fedora${{ env.FEDORA_VERSION }}_V${{ env.VER }}
+          path: build/Snapmaker_Orca_Linux_Fedora${{ env.FEDORA_VERSION }}_V${{ env.VER }}.AppImage
+          if-no-files-found: error

@@ -5,6 +5,7 @@ FOUND_GTK3=$(rpm -qa | grep -P '^gtk3' || true)
 REQUIRED_DEV_PACKAGES=(
     autoconf
     automake
+    bzip2-devel
     cmake
     dbus-devel
     eglexternalplatform-devel
@@ -15,34 +16,55 @@ REQUIRED_DEV_PACKAGES=(
     gettext
     git
     gstreamer1-devel
-    gstreamermm-devel
+    gstreamer1-plugins-base-devel
     gtk3-devel
+    libcurl-devel
+    libglvnd-devel
     libmspack-devel
     libquadmath-devel
     libsecret-devel
     libspnav-devel
     libtool
+    libX11-devel
+    libXcursor-devel
+    libXext-devel
+    libXi-devel
+    libXinerama-devel
+    libXrandr-devel
+    libxkbcommon-devel
+    libzstd-devel
     m4
+    make
     mesa-libGLU-devel
     ninja-build
     openssl-devel
+    perl-File-Compare
+    perl-File-Copy
     perl-FindBin
+    perl-IPC-Cmd
+    perl-Time-Piece
     texinfo
+    wayland-devel
     wayland-protocols-devel
-    webkit2gtk4.0-devel
+    webkit2gtk4.1-devel
     wget
-    libcurl-devel
+    xz-devel
+    zlib-devel
 )
 
 if [[ -n "$UPDATE_LIB" ]]
 then
     NEEDED_PKGS=()
     for PKG in "${REQUIRED_DEV_PACKAGES[@]}"; do
-        rpm -q "${PKG}" > /dev/null || NEEDED_PKGS+=("${PKG}")
+        rpm -q --whatprovides "${PKG}" > /dev/null 2>&1 || NEEDED_PKGS+=("${PKG}")
     done
 
     if [[ "${#NEEDED_PKGS[*]}" -gt 0 ]]; then
-        sudo dnf install -y "${NEEDED_PKGS[@]}"
+        if [[ "${EUID}" -eq 0 ]]; then
+            dnf install -y "${NEEDED_PKGS[@]}"
+        else
+            sudo dnf install -y "${NEEDED_PKGS[@]}"
+        fi
     fi
     echo -e "done\n"
     exit 0
